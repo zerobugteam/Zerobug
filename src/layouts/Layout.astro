@@ -1,5 +1,6 @@
 ---
 import { ClientRouter } from 'astro:transitions';
+import Analytics from '@vercel/analytics/astro';
 
 interface Props {
   title?: string;
@@ -263,6 +264,8 @@ const ogImageURL = image.startsWith('http') ? image : `${siteUrl}${image.startsW
     });
 
     function initInteractiveUI() {
+      // Pastikan menu mobile selalu tertutup & scroll tidak terkunci setiap kali pindah halaman
+      closeNav();
       if (bar) {
         bar.style.width = '100%';
         setTimeout(function () {
@@ -272,73 +275,11 @@ const ogImageURL = image.startsWith('http') ? image : `${siteUrl}${image.startsW
       }
 
       var root = document.documentElement;
-
-      // Theme toggle handler
-      var themeToggle = document.getElementById('theme-toggle');
-      function setTheme(mode) {
-        root.setAttribute('data-theme', mode);
-        try { localStorage.setItem('zerobug_theme', mode); } catch (e) {}
-      }
-
       var savedTheme = null;
       try { savedTheme = localStorage.getItem('zerobug_theme'); } catch (e) {}
-      if (savedTheme) {
-        setTheme(savedTheme);
-      } else {
-        setTheme('light');
-      }
+      root.setAttribute('data-theme', savedTheme || 'light');
 
-      if (themeToggle) {
-        var newToggle = themeToggle.cloneNode(true);
-        themeToggle.parentNode.replaceChild(newToggle, themeToggle);
-        newToggle.addEventListener('click', function () {
-          var current = root.getAttribute('data-theme') || 'light';
-          setTheme(current === 'dark' ? 'light' : 'dark');
-        });
-      }
-
-      // Mobile Nav Drawer (Smooth 0.5s Easing & Backdrop)
-      var navToggle = document.getElementById('nav-toggle');
-      var mainNav = document.getElementById('main-nav');
-      var navBackdrop = document.getElementById('nav-backdrop');
-
-      function closeNav() {
-        if (!mainNav || !navToggle) return;
-        mainNav.classList.remove('is-open');
-        navToggle.classList.remove('is-active');
-        navToggle.setAttribute('aria-expanded', 'false');
-        if (navBackdrop) navBackdrop.classList.remove('is-open');
-        document.body.style.overflow = '';
-      }
-
-      if (navToggle && mainNav) {
-        var newNavToggle = navToggle.cloneNode(true);
-        navToggle.parentNode.replaceChild(newNavToggle, navToggle);
-        newNavToggle.addEventListener('click', function () {
-          var isOpen = mainNav.classList.toggle('is-open');
-          newNavToggle.classList.toggle('is-active', isOpen);
-          newNavToggle.setAttribute('aria-expanded', String(isOpen));
-          if (navBackdrop) navBackdrop.classList.toggle('is-open', isOpen);
-          document.body.style.overflow = isOpen ? 'hidden' : '';
-        });
-
-        if (navBackdrop) {
-          navBackdrop.addEventListener('click', closeNav);
-        }
-
-        mainNav.querySelectorAll('a').forEach(function (link) {
-          link.addEventListener('click', function () {
-            // Berikan waktu sejenak agar penutupan terasa smooth sebelum navigasi jika dalam halaman yang sama
-            setTimeout(closeNav, 150);
-          });
-        });
-
-        document.addEventListener('keydown', function (e) {
-          if (e.key === 'Escape') closeNav();
-        });
-      }
-
-      // Scroll Reveal (Atlas Motion Stagger & Curve)
+      // Scroll Reveal
       var revealEls = document.querySelectorAll('.reveal, .reveal-scale, .reveal-line');
       if ('IntersectionObserver' in window && revealEls.length) {
         var revealObserver = new IntersectionObserver(
@@ -356,6 +297,70 @@ const ogImageURL = image.startsWith('http') ? image : `${siteUrl}${image.startsW
       } else {
         revealEls.forEach(function (el) { el.classList.add('is-visible'); });
       }
+    }
+
+    function closeNav() {
+      var navToggle = document.getElementById('nav-toggle');
+      var mainNav = document.getElementById('main-nav');
+      var navBackdrop = document.getElementById('nav-backdrop');
+      if (mainNav) mainNav.classList.remove('is-open');
+      if (navToggle) {
+        navToggle.classList.remove('is-active');
+        navToggle.setAttribute('aria-expanded', 'false');
+      }
+      if (navBackdrop) navBackdrop.classList.remove('is-open');
+      document.body.style.overflow = '';
+    }
+
+    // Event Delegation Global untuk Header (Tema & Mobile Strip 3 Drawer) - Tanpa cloneNode bug
+    if (!window.__zerobugHeaderControlsBound) {
+      window.__zerobugHeaderControlsBound = true;
+
+      document.addEventListener('click', function (e) {
+        // 1. Tombol Tema
+        if (e.target.closest('#theme-toggle')) {
+          var root = document.documentElement;
+          var current = root.getAttribute('data-theme') || 'light';
+          var next = current === 'dark' ? 'light' : 'dark';
+          root.setAttribute('data-theme', next);
+          try { localStorage.setItem('zerobug_theme', next); } catch (err) {}
+          return;
+        }
+
+        // 2. Tombol Strip 3 (Hamburger Mobile)
+        var toggleBtn = e.target.closest('#nav-toggle');
+        if (toggleBtn) {
+          var mainNav = document.getElementById('main-nav');
+          var navBackdrop = document.getElementById('nav-backdrop');
+          if (mainNav) {
+            var isOpen = mainNav.classList.toggle('is-open');
+            toggleBtn.classList.toggle('is-active', isOpen);
+            toggleBtn.setAttribute('aria-expanded', String(isOpen));
+            if (navBackdrop) navBackdrop.classList.toggle('is-open', isOpen);
+            document.body.style.overflow = isOpen ? 'hidden' : '';
+          }
+          return;
+        }
+
+        // 3. Klik Backdrop di luar menu -> tutup drawer
+        if (e.target.id === 'nav-backdrop') {
+          closeNav();
+          return;
+        }
+
+        // 4. Klik Link navigasi di dalam menu mobile -> langsung tutup drawer & izinkan navigasi
+        if (e.target.closest('#main-nav a')) {
+          closeNav();
+        }
+      });
+
+      document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape') closeNav();
+      });
+
+      document.addEventListener('astro:before-preparation', function () {
+        closeNav();
+      });
     }
 
     // Jalankan saat load pertama & setiap transisi halaman Astro selesai
@@ -379,5 +384,7 @@ const ogImageURL = image.startsWith('http') ? image : `${siteUrl}${image.startsW
       resumeAtlasScroll();
     });
   </script>
+
+  <Analytics />
 </body>
 </html>

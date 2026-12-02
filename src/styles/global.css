@@ -299,6 +299,8 @@ h1, h2, h3, h4 {
   justify-content: space-between;
   height: 76px;
   gap: 28px;
+  position: relative;
+  z-index: 102;
 }
 
 .brand {
@@ -1237,7 +1239,7 @@ section {
     align-items: stretch;
     padding: 20px 20px 28px;
     gap: 8px;
-    z-index: 99;
+    z-index: 103;
     display: flex;
     opacity: 0;
     visibility: hidden;
